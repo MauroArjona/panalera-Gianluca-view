@@ -13,6 +13,11 @@ const router = useRouter()
 const cart = useCartStore()
 const visible = computed(() => ['home', 'shop'].includes(String(route.name)))
 const opened = ref(false)
+const orbOffset = ref({ x: 0, y: 0 })
+let dragPointerId: number | null = null
+let dragStart = { x: 0, y: 0, offsetX: 0, offsetY: 0 }
+let dragMoved = false
+let skipNextClick = false
 const busy = ref(false)
 const draft = ref('')
 const sessionId = ref<string | null>(null)
@@ -36,6 +41,47 @@ function money(value: number) {
 
 function scrollToBottom() {
   void nextTick(() => listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: 'smooth' }))
+}
+
+function startOrbDrag(event: PointerEvent) {
+  if (window.innerWidth >= 768 || !event.isPrimary || event.button !== 0 || opened.value) return
+  dragPointerId = event.pointerId
+  dragMoved = false
+  dragStart = { x: event.clientX, y: event.clientY, offsetX: orbOffset.value.x, offsetY: orbOffset.value.y }
+  ;(event.currentTarget as HTMLButtonElement).setPointerCapture(event.pointerId)
+}
+
+function moveOrb(event: PointerEvent) {
+  if (event.pointerId !== dragPointerId) return
+  const deltaX = event.clientX - dragStart.x
+  const deltaY = event.clientY - dragStart.y
+  if (Math.abs(deltaX) + Math.abs(deltaY) > 5) dragMoved = true
+  if (!dragMoved) return
+  event.preventDefault()
+  const button = event.currentTarget as HTMLButtonElement
+  const bounds = button.getBoundingClientRect()
+  const baseLeft = bounds.left - orbOffset.value.x
+  const baseTop = bounds.top - orbOffset.value.y
+  const x = dragStart.offsetX + deltaX
+  const y = dragStart.offsetY + deltaY
+  orbOffset.value = {
+    x: Math.max(-baseLeft + 10, Math.min(window.innerWidth - (baseLeft + bounds.width) - 10, x)),
+    y: Math.max(-baseTop + 10, Math.min(window.innerHeight - (baseTop + bounds.height) - 10, y)),
+  }
+}
+
+function endOrbDrag(event: PointerEvent) {
+  if (event.pointerId !== dragPointerId) return
+  if (dragMoved) skipNextClick = true
+  dragPointerId = null
+}
+
+function toggleAssistant() {
+  if (skipNextClick) {
+    skipNextClick = false
+    return
+  }
+  opened.value = !opened.value
 }
 
 async function submit() {
@@ -185,6 +231,79 @@ watch(() => route.name, () => { if (!visible.value) opened.value = false })
         <button class="rounded-xl bg-sky-700 px-4 font-semibold text-white disabled:opacity-50" :disabled="busy || !draft.trim()">Enviar</button>
       </form>
     </section>
-    <button class="ml-auto flex items-center gap-2 rounded-full bg-sky-700 px-5 py-3 font-semibold text-white shadow-lg hover:bg-sky-800" :aria-expanded="opened" @click="opened = !opened"><span aria-hidden="true">✦</span>{{ opened ? 'Cerrar' : '¿Te ayudo a comprar?' }}</button>
+    <button
+      class="assistant-launcher ml-auto flex h-[62px] w-[62px] touch-none items-center justify-center rounded-full bg-sky-700 font-semibold text-white shadow-lg hover:bg-sky-800 md:h-auto md:w-auto md:gap-2 md:px-5 md:py-3"
+      :style="{ transform: `translate3d(${orbOffset.x}px, ${orbOffset.y}px, 0)` }"
+      :aria-label="opened ? 'Cerrar asistente' : 'Abrir asistente de compras'"
+      :aria-expanded="opened"
+      @pointerdown="startOrbDrag"
+      @pointermove="moveOrb"
+      @pointerup="endOrbDrag"
+      @pointercancel="endOrbDrag"
+      @click="toggleAssistant"
+    >
+      <span class="assistant-orb" aria-hidden="true"><span class="assistant-orb__glow" /><span class="assistant-orb__dot assistant-orb__dot--one" /><span class="assistant-orb__dot assistant-orb__dot--two" /><span class="assistant-orb__dot assistant-orb__dot--three" /><span class="assistant-orb__symbol">{{ opened ? '×' : '✦' }}</span></span>
+      <span class="hidden md:inline">{{ opened ? 'Cerrar' : '¿Te ayudo a comprar?' }}</span>
+    </button>
   </div>
 </template>
+
+<style scoped>
+.assistant-launcher {
+  transition: box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.assistant-orb {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 28% 25%, #53d9e9 0, transparent 38%),
+    radial-gradient(circle at 75% 76%, #9b7cff 0, transparent 42%),
+    linear-gradient(145deg, #0877b9, #1256a2 62%, #633fc1);
+  isolation: isolate;
+}
+
+.assistant-orb__glow {
+  position: absolute;
+  inset: -30%;
+  background: conic-gradient(from 0deg, transparent, #8ef5ff88, transparent 30%, #d2a3ff88, transparent 65%);
+  animation: orb-turn 7s linear infinite;
+}
+
+.assistant-orb__dot {
+  position: absolute;
+  z-index: 1;
+  width: 13px;
+  height: 13px;
+  border: 1px solid #ffffffa8;
+  border-radius: 50%;
+  background: #75e8ffcc;
+  box-shadow: 0 0 12px #70e5ffb3;
+  animation: orb-drift 3.8s ease-in-out infinite alternate;
+}
+
+.assistant-orb__dot--one { top: 12px; left: 15px; }
+.assistant-orb__dot--two { right: 11px; bottom: 17px; width: 10px; height: 10px; background: #d5a6ffdd; animation-delay: -1.3s; }
+.assistant-orb__dot--three { right: 17px; top: 13px; width: 7px; height: 7px; background: #fff4a6dd; animation-delay: -2.4s; }
+.assistant-orb__symbol { position: relative; z-index: 2; font-size: 26px; line-height: 1; text-shadow: 0 1px 8px #153a7a; }
+
+@keyframes orb-turn { to { transform: rotate(360deg); } }
+@keyframes orb-drift {
+  from { transform: translate3d(-4px, 4px, 0) scale(.8); }
+  to { transform: translate3d(5px, -5px, 0) scale(1.15); }
+}
+
+@media (min-width: 768px) {
+  .assistant-orb { width: 22px; height: 22px; overflow: visible; background: transparent; }
+  .assistant-orb__glow, .assistant-orb__dot { display: none; }
+  .assistant-orb__symbol { font-size: inherit; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-orb__glow, .assistant-orb__dot { animation: none; }
+}
+</style>
