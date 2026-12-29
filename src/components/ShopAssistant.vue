@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { productApi } from '@/api/client'
 import type { Product, ProductSize } from '@/api/client'
@@ -9,6 +9,7 @@ interface Message { role: 'assistant' | 'user'; text: string }
 interface ChatResponse { answer: string; session_id: string; site_id: string; products?: Product[]; add_to_cart?: boolean; requested_quantity?: number }
 
 const route = useRoute()
+const router = useRouter()
 const cart = useCartStore()
 const visible = computed(() => ['home', 'shop'].includes(String(route.name)))
 const opened = ref(false)
@@ -62,12 +63,15 @@ async function submit() {
       body: JSON.stringify({ message, session_id: sessionId.value, site_id: 'panalera-gianluca' }),
     })
     const data = await response.json().catch(() => ({})) as Partial<ChatResponse> & { detail?: string }
-    if (!response.ok || !data.answer || !data.session_id) {
+    const responseProducts = data.products ?? []
+    if (!response.ok || !data.session_id || (!data.answer?.trim() && responseProducts.length === 0)) {
       throw new Error(data.detail || 'El asistente no pudo responder ahora.')
     }
     sessionId.value = data.session_id
-    messages.value.push({ role: 'assistant', text: data.answer })
-    products.value = data.products ?? []
+    if (data.answer?.trim() && responseProducts.length === 0) {
+      messages.value.push({ role: 'assistant', text: data.answer })
+    }
+    products.value = responseProducts
     addRequested.value = Boolean(data.add_to_cart)
     quantity.value = Math.max(1, Math.min(20, data.requested_quantity ?? 1))
     if (addRequested.value && products.value.length === 1) selectProduct(products.value[0])
@@ -84,6 +88,10 @@ function selectProduct(product: Product) {
   selectedVariant.value = product.talles.filter((item) => item.stock > 0).length === 1
     ? product.talles.find((item) => item.stock > 0) ?? null
     : null
+}
+
+function openProduct(product: Product) {
+  void router.push(`/product/${product.id}`)
 }
 
 async function confirmAdd() {
@@ -151,7 +159,8 @@ watch(() => route.name, () => { if (!visible.value) opened.value = false })
               <p class="text-xs" :class="product.stock > 0 ? 'text-emerald-700' : 'text-red-600'">{{ product.stock > 0 ? `Stock total: ${product.stock}` : 'Sin stock' }}</p>
             </div>
           </div>
-          <button class="mt-2 w-full rounded-lg border border-sky-200 px-3 py-2 font-medium text-sky-800 hover:bg-sky-50 disabled:opacity-50" :disabled="product.stock <= 0" @click="selectProduct(product)">{{ addRequested ? 'Elegir este producto' : 'Ver talles y stock' }}</button>
+          <button v-if="addRequested" class="mt-2 w-full rounded-lg border border-sky-200 px-3 py-2 font-medium text-sky-800 hover:bg-sky-50 disabled:opacity-50" :disabled="product.stock <= 0" @click="selectProduct(product)">Elegir este producto</button>
+          <button v-else class="mt-2 w-full rounded-lg border border-sky-200 px-3 py-2 font-medium text-sky-800 hover:bg-sky-50" @click="openProduct(product)">Ver talles y stock</button>
         </div>
         <div v-if="selectedProduct" class="space-y-3 rounded-xl border border-sky-200 bg-white p-3 text-sm">
           <p class="font-semibold">{{ addRequested ? 'Confirmá el producto' : 'Variantes disponibles' }}: {{ selectedProduct.name }}</p>
