@@ -40,7 +40,7 @@ function scrollToBottom() {
 async function submit() {
   const message = draft.value.trim()
   if (!message || busy.value) return
-  const baseUrl = (import.meta.env.VITE_CHATBOT_API_URL?.trim() || 'https://chatbot-ia-9cei.onrender.com').replace(/\/$/, '')
+  const baseUrl = (import.meta.env.VITE_CHATBOT_API_URL?.trim() || 'https://chatbot-panalera.onrender.com').replace(/\/$/, '')
   if (!baseUrl) {
     messages.value.push({ role: 'user', text: message }, { role: 'assistant', text: 'El asistente todavía no está conectado. Probá más tarde.' })
     draft.value = ''
