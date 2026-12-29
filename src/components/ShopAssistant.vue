@@ -1,0 +1,181 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useCartStore } from '@/stores/cart'
+import { productApi } from '@/api/client'
+import type { Product, ProductSize } from '@/api/client'
+
+interface Message { role: 'assistant' | 'user'; text: string }
+interface ChatResponse { answer: string; session_id: string; site_id: string; products?: Product[]; add_to_cart?: boolean; requested_quantity?: number }
+
+const route = useRoute()
+const cart = useCartStore()
+const visible = computed(() => ['home', 'shop'].includes(String(route.name)))
+const opened = ref(false)
+const busy = ref(false)
+const draft = ref('')
+const sessionId = ref<string | null>(null)
+const messages = ref<Message[]>([
+  { role: 'assistant', text: '¡Hola! Soy el asistente de Panalera Gianluca. ¿Qué producto estás buscando?' },
+])
+const listEl = ref<HTMLElement | null>(null)
+const products = ref<Product[]>([])
+const addRequested = ref(false)
+const selectedProduct = ref<Product | null>(null)
+const selectedVariant = ref<ProductSize | null>(null)
+const quantity = ref(1)
+const variants = computed(() => selectedProduct.value?.talles.filter((item) => item.stock > 0) ?? [])
+const unitPrice = computed(() => selectedVariant.value?.price ?? selectedProduct.value?.price ?? 0)
+const stock = computed(() => selectedVariant.value?.stock ?? selectedProduct.value?.stock ?? 0)
+const lineTotal = computed(() => unitPrice.value * quantity.value)
+
+function money(value: number) {
+  return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 }).format(value)
+}
+
+function scrollToBottom() {
+  void nextTick(() => listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: 'smooth' }))
+}
+
+async function submit() {
+  const message = draft.value.trim()
+  if (!message || busy.value) return
+  const baseUrl = (import.meta.env.VITE_CHATBOT_API_URL?.trim() || 'https://chatbot-ia-9cei.onrender.com').replace(/\/$/, '')
+  if (!baseUrl) {
+    messages.value.push({ role: 'user', text: message }, { role: 'assistant', text: 'El asistente todavía no está conectado. Probá más tarde.' })
+    draft.value = ''
+    scrollToBottom()
+    return
+  }
+
+  messages.value.push({ role: 'user', text: message })
+  products.value = []
+  selectedProduct.value = null
+  addRequested.value = false
+  draft.value = ''
+  busy.value = true
+  scrollToBottom()
+  try {
+    const response = await fetch(`${baseUrl}/api/v1/public/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, session_id: sessionId.value, site_id: 'panalera-gianluca' }),
+    })
+    const data = await response.json().catch(() => ({})) as Partial<ChatResponse> & { detail?: string }
+    if (!response.ok || !data.answer || !data.session_id) {
+      throw new Error(data.detail || 'El asistente no pudo responder ahora.')
+    }
+    sessionId.value = data.session_id
+    messages.value.push({ role: 'assistant', text: data.answer })
+    products.value = data.products ?? []
+    addRequested.value = Boolean(data.add_to_cart)
+    quantity.value = Math.max(1, Math.min(20, data.requested_quantity ?? 1))
+    if (addRequested.value && products.value.length === 1) selectProduct(products.value[0])
+  } catch (error) {
+    messages.value.push({ role: 'assistant', text: error instanceof Error ? error.message : 'No pude conectar con el asistente. Probá de nuevo.' })
+  } finally {
+    busy.value = false
+    scrollToBottom()
+  }
+}
+
+function selectProduct(product: Product) {
+  selectedProduct.value = product
+  selectedVariant.value = product.talles.filter((item) => item.stock > 0).length === 1
+    ? product.talles.find((item) => item.stock > 0) ?? null
+    : null
+}
+
+async function confirmAdd() {
+  const product = selectedProduct.value
+  if (!product || stock.value <= 0 || quantity.value < 1 || quantity.value > stock.value || busy.value) return
+  busy.value = true
+  try {
+    const current = await productApi.getById(product.id)
+    const currentVariant = selectedVariant.value
+      ? current.talles.find((item) => selectedVariant.value?.id ? item.id === selectedVariant.value.id : item.talle === selectedVariant.value?.talle && item.units === selectedVariant.value?.units)
+      : null
+    const currentStock = currentVariant?.stock ?? current.stock
+    const currentPrice = currentVariant?.price ?? current.price
+    if (currentStock < quantity.value) {
+      messages.value.push({ role: 'assistant', text: currentStock > 0 ? `El stock cambió: ahora quedan ${currentStock}. Ajustá la cantidad para continuar.` : 'Ese producto o presentación ya no tiene stock. Elegí otra opción.' })
+      selectedProduct.value = current
+      if (selectedVariant.value && currentVariant) selectedVariant.value = currentVariant
+      else if (selectedVariant.value) selectedVariant.value = null
+      products.value = [current]
+      scrollToBottom()
+      return
+    }
+    if (selectedVariant.value && !currentVariant) {
+      messages.value.push({ role: 'assistant', text: 'La presentación ya no está disponible. Elegí una de las opciones actuales.' })
+      selectedProduct.value = current
+      selectedVariant.value = null
+      products.value = [current]
+      scrollToBottom()
+      return
+    }
+    const size = currentVariant?.talle ?? current.talle?.split(',')[0]?.trim() ?? ''
+    cart.add(current, quantity.value, size, currentVariant)
+    messages.value.push({ role: 'assistant', text: `Agregué ${quantity.value} × ${current.name}${currentVariant ? ` (${currentVariant.talle}${currentVariant.units ? `, ${currentVariant.units}` : ''})` : ''} al carrito por ${money(currentPrice * quantity.value)}.` })
+    products.value = []
+    selectedProduct.value = null
+    addRequested.value = false
+    scrollToBottom()
+  } catch {
+    messages.value.push({ role: 'assistant', text: 'No pude verificar el precio y el stock actuales. No agregué el producto; intentá de nuevo.' })
+  } finally {
+    busy.value = false
+  }
+}
+
+watch(() => route.name, () => { if (!visible.value) opened.value = false })
+</script>
+
+<template>
+  <div v-if="visible" class="fixed bottom-5 right-4 z-[80] font-sans sm:right-6">
+    <section v-if="opened" class="mb-3 flex h-[min(620px,calc(100vh-110px))] w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xl" aria-label="Asistente de compras">
+      <header class="flex items-center justify-between bg-sky-700 px-4 py-3 text-white">
+        <div><p class="font-bold">Asistente de compras</p><p class="text-xs text-sky-100">Pañalera Gianluca</p></div>
+        <button class="rounded p-2 hover:bg-sky-600" aria-label="Cerrar chat" @click="opened = false">✕</button>
+      </header>
+      <div ref="listEl" class="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3" aria-live="polite">
+        <div v-for="(message, index) in messages" :key="index" :class="message.role === 'user' ? 'ml-8 bg-sky-700 text-white' : 'mr-7 bg-white text-slate-800'" class="whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm shadow-sm">{{ message.text }}</div>
+        <p v-if="busy" class="text-sm text-slate-500">Estoy buscando en la tienda…</p>
+        <div v-for="product in products" :key="product.id" class="rounded-xl border bg-white p-3 text-sm">
+          <div class="flex gap-3">
+            <img v-if="product.image" :src="product.image" alt="" class="h-16 w-16 rounded-lg object-cover" />
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold text-slate-800">{{ product.name }}</p>
+              <p class="text-xs text-slate-500">{{ product.category }}<span v-if="product.subcategory"> · {{ product.subcategory }}</span></p>
+              <p class="mt-1 font-bold text-sky-800">Desde {{ money(product.price) }}</p>
+              <p class="text-xs" :class="product.stock > 0 ? 'text-emerald-700' : 'text-red-600'">{{ product.stock > 0 ? `Stock total: ${product.stock}` : 'Sin stock' }}</p>
+            </div>
+          </div>
+          <button class="mt-2 w-full rounded-lg border border-sky-200 px-3 py-2 font-medium text-sky-800 hover:bg-sky-50 disabled:opacity-50" :disabled="product.stock <= 0" @click="selectProduct(product)">{{ addRequested ? 'Elegir este producto' : 'Ver talles y stock' }}</button>
+        </div>
+        <div v-if="selectedProduct" class="space-y-3 rounded-xl border border-sky-200 bg-white p-3 text-sm">
+          <p class="font-semibold">{{ addRequested ? 'Confirmá el producto' : 'Variantes disponibles' }}: {{ selectedProduct.name }}</p>
+          <label v-if="variants.length > 1" class="block text-xs text-slate-600">Talle / presentación
+            <select v-model="selectedVariant" class="mt-1 w-full rounded-lg border-slate-300 text-sm">
+              <option :value="null" disabled>Elegí una opción</option>
+              <option v-for="(item, index) in variants" :key="item.id ?? index" :value="item">{{ item.talle }}{{ item.units ? ` · ${item.units}` : '' }} · {{ money(item.price ?? selectedProduct.price) }} · stock {{ item.stock }}</option>
+            </select>
+          </label>
+          <p v-else-if="selectedVariant">Talle / presentación: {{ selectedVariant.talle }}{{ selectedVariant.units ? ` · ${selectedVariant.units}` : '' }} · {{ money(unitPrice) }} · stock {{ stock }}</p>
+          <p v-else-if="variants.length === 0">No hay variantes con stock disponible.</p>
+          <div v-if="addRequested" class="flex items-center justify-between gap-2">
+            <label class="text-xs text-slate-600">Cantidad <input v-model.number="quantity" type="number" min="1" :max="stock" class="ml-2 w-20 rounded-lg border-slate-300 text-sm" /></label>
+            <span class="font-bold text-sky-900">{{ money(lineTotal) }}</span>
+          </div>
+          <button v-if="addRequested" class="w-full rounded-lg bg-sky-700 px-3 py-2 font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50" :disabled="stock <= 0 || variants.length > 1 && !selectedVariant || quantity < 1 || quantity > stock" @click="confirmAdd">Confirmar y agregar al carrito</button>
+          <p v-else class="text-xs text-slate-500">El agregado al carrito requiere que lo pidas explícitamente.</p>
+        </div>
+      </div>
+      <form class="flex gap-2 border-t bg-white p-3" @submit.prevent="submit">
+        <input v-model="draft" maxlength="4000" class="min-w-0 flex-1 rounded-xl border-slate-300 text-sm focus:border-sky-600 focus:ring-sky-600" placeholder="Escribí tu consulta…" aria-label="Escribí tu consulta" />
+        <button class="rounded-xl bg-sky-700 px-4 font-semibold text-white disabled:opacity-50" :disabled="busy || !draft.trim()">Enviar</button>
+      </form>
+    </section>
+    <button class="ml-auto flex items-center gap-2 rounded-full bg-sky-700 px-5 py-3 font-semibold text-white shadow-lg hover:bg-sky-800" :aria-expanded="opened" @click="opened = !opened"><span aria-hidden="true">✦</span>{{ opened ? 'Cerrar' : '¿Te ayudo a comprar?' }}</button>
+  </div>
+</template>

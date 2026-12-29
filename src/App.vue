@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import Navbar from '@/components/Navbar.vue'
 import Footer from '@/components/Footer.vue'
 import ToastContainer from '@/components/ToastContainer.vue'
+import ShopAssistant from '@/components/ShopAssistant.vue'
 
 const auth = useAuthStore()
 onMounted(() => auth.fetchMe())
@@ -25,6 +26,7 @@ onMounted(() => auth.fetchMe())
 
     <Footer />
     <ToastContainer />
+    <ShopAssistant />
   </div>
 </template>
 
