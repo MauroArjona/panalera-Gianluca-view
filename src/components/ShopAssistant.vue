@@ -34,6 +34,8 @@ let dragMoved = false
 let skipNextClick = false
 const busy = ref(false)
 const isListening = ref(false)
+const voiceMode = ref(false)
+const voicePaused = ref(false)
 const draft = ref('')
 const composerEl = ref<HTMLTextAreaElement | null>(null)
 const sessionId = ref<string | null>(null)
@@ -72,17 +74,14 @@ function resizeComposer() {
 
 watch(draft, () => { void nextTick(resizeComposer) })
 
-function toggleVoiceInput() {
-  if (isListening.value) {
-    speechRecognition?.stop()
-    return
-  }
+function startVoiceRecognition() {
   const speechWindow = window as Window & {
     SpeechRecognition?: SpeechRecognitionConstructor
     webkitSpeechRecognition?: SpeechRecognitionConstructor
   }
   const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
   if (!Recognition) {
+    voiceMode.value = false
     messages.value.push({ role: 'assistant', text: 'Este navegador no tiene dictado por voz disponible. Podés escribir tu consulta.' })
     scrollToBottom()
     return
@@ -90,7 +89,7 @@ function toggleVoiceInput() {
 
   speechRecognition = new Recognition()
   speechRecognition.lang = 'es-AR'
-  speechRecognition.continuous = false
+  speechRecognition.continuous = true
   speechRecognition.interimResults = false
   speechRecognition.onresult = (event) => {
     const transcript = Array.from({ length: event.results.length - event.resultIndex }, (_, index) => {
@@ -101,6 +100,7 @@ function toggleVoiceInput() {
   }
   speechRecognition.onerror = () => {
     isListening.value = false
+    voicePaused.value = true
     messages.value.push({ role: 'assistant', text: 'No pude usar el micrófono. Revisá el permiso y probá de nuevo.' })
     scrollToBottom()
   }
@@ -108,11 +108,37 @@ function toggleVoiceInput() {
   try {
     speechRecognition.start()
     isListening.value = true
+    voicePaused.value = false
   } catch {
     isListening.value = false
+    voicePaused.value = true
     messages.value.push({ role: 'assistant', text: 'No pude iniciar el dictado. Probá de nuevo.' })
     scrollToBottom()
   }
+}
+
+function toggleVoiceInput() {
+  voiceMode.value = true
+  voicePaused.value = false
+  startVoiceRecognition()
+}
+
+function toggleVoicePause() {
+  if (isListening.value) {
+    voicePaused.value = true
+    isListening.value = false
+    speechRecognition?.stop()
+  } else {
+    startVoiceRecognition()
+  }
+}
+
+function discardVoiceDraft() {
+  speechRecognition?.stop()
+  voiceMode.value = false
+  voicePaused.value = false
+  isListening.value = false
+  draft.value = ''
 }
 
 function startOrbDrag(event: PointerEvent) {
@@ -157,13 +183,21 @@ function toggleAssistant() {
 }
 
 function closeAssistant() {
+  if (isListening.value) voicePaused.value = true
   speechRecognition?.stop()
+  isListening.value = false
   opened.value = false
 }
 
 async function submit() {
   const message = draft.value.trim()
   if (!message || busy.value) return
+  if (voiceMode.value) {
+    speechRecognition?.stop()
+    voiceMode.value = false
+    voicePaused.value = false
+    isListening.value = false
+  }
   const baseUrl = (import.meta.env.VITE_CHATBOT_API_URL?.trim() || 'https://chatbot-panalera.onrender.com').replace(/\/$/, '')
   if (!baseUrl) {
     messages.value.push({ role: 'user', text: message }, { role: 'assistant', text: 'El asistente todavía no está conectado. Probá más tarde.' })
@@ -310,12 +344,34 @@ onUnmounted(() => speechRecognition?.stop())
           <p v-else class="text-xs text-slate-500">El agregado al carrito requiere que lo pidas explícitamente.</p>
         </div>
       </div>
-      <form class="flex gap-2 border-t bg-white p-3" @submit.prevent="submit">
-        <textarea ref="composerEl" v-model="draft" rows="1" maxlength="4000" class="min-h-10 min-w-0 flex-1 resize-none rounded-xl border-slate-300 px-3 py-2 text-sm leading-5 focus:border-sky-600 focus:ring-sky-600" placeholder="Escribí tu consulta…" aria-label="Escribí tu consulta" @input="resizeComposer" @keydown.enter.exact.prevent="submit" />
-        <button type="button" class="self-end rounded-xl border border-slate-300 px-3 py-3 text-slate-600 hover:bg-slate-50" :class="isListening ? 'text-red-600' : ''" :aria-label="isListening ? 'Detener dictado' : 'Dictar consulta por voz'" :aria-pressed="isListening" @click="toggleVoiceInput">
-          <i :class="['fa', isListening ? 'fa-stop' : 'fa-microphone']" aria-hidden="true" />
-        </button>
-        <button class="self-end rounded-xl bg-sky-700 px-4 py-3 font-semibold text-white disabled:opacity-50" :disabled="busy || !draft.trim()">Enviar</button>
+      <form class="border-t bg-white p-3" @submit.prevent="submit">
+        <div v-if="voiceMode" class="space-y-2">
+          <textarea ref="composerEl" v-model="draft" rows="1" maxlength="4000" class="min-h-10 w-full resize-none rounded-xl border-slate-300 px-3 py-2 text-sm leading-5 focus:border-sky-600 focus:ring-sky-600" placeholder="La transcripción aparece acá…" aria-label="Texto dictado; podés editarlo" @input="resizeComposer" />
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2 text-sm text-slate-600">
+              <span :class="['h-2.5 w-2.5 shrink-0 rounded-full', isListening ? 'animate-pulse bg-red-500' : voicePaused ? 'bg-amber-500' : 'bg-slate-400']" />
+              <span>{{ isListening ? 'Dictando…' : voicePaused ? 'En pausa' : 'Dictado detenido' }}</span>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+              <button type="button" class="rounded-full border border-slate-300 p-3 text-slate-700 hover:bg-slate-50" :aria-label="isListening ? 'Pausar dictado' : 'Reanudar dictado'" :aria-pressed="isListening" @click="toggleVoicePause">
+                <i :class="['fa', isListening ? 'fa-pause' : 'fa-play']" aria-hidden="true" />
+              </button>
+              <button type="button" class="rounded-full border border-slate-300 p-3 text-red-600 hover:bg-red-50" aria-label="Eliminar dictado" @click="discardVoiceDraft">
+                <i class="fa fa-trash" aria-hidden="true" />
+              </button>
+              <button type="button" class="rounded-full bg-sky-700 p-3 text-white hover:bg-sky-800 disabled:opacity-50" aria-label="Enviar texto dictado" :disabled="busy || !draft.trim()" @click="submit">
+                <i class="fa fa-arrow-up" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="flex items-end gap-2">
+          <textarea ref="composerEl" v-model="draft" rows="1" maxlength="4000" class="min-h-10 min-w-0 flex-1 resize-none rounded-xl border-slate-300 px-3 py-2 text-sm leading-5 focus:border-sky-600 focus:ring-sky-600" placeholder="Escribí tu consulta…" aria-label="Escribí tu consulta" @input="resizeComposer" @keydown.enter.exact.prevent="submit" />
+          <button type="button" class="rounded-xl border border-slate-300 px-3 py-3 text-slate-600 hover:bg-slate-50" aria-label="Dictar consulta por voz" @click="toggleVoiceInput">
+            <i class="fa fa-microphone" aria-hidden="true" />
+          </button>
+          <button class="rounded-xl bg-sky-700 px-4 py-3 font-semibold text-white disabled:opacity-50" :disabled="busy || !draft.trim()">Enviar</button>
+        </div>
       </form>
       </section>
     </Transition>
