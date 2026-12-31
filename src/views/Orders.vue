@@ -65,11 +65,15 @@ function statusFor(status: string) {
               <i :class="['fa text-xs', statusFor(order.estado).icon]" />
               {{ statusFor(order.estado).label }}
             </span>
-            <span class="font-bold text-gray-900">${{ order.total.toFixed(2) }}</span>
+            <span class="text-right">
+              <span class="block text-[11px] font-medium text-gray-500">Importe registrado</span>
+              <span class="font-bold text-gray-900">${{ order.total.toFixed(2) }}</span>
+            </span>
           </div>
         </div>
 
         <div class="px-6 py-4">
+          <p class="mb-2 text-xs text-gray-500">El costo del envío se coordina con la tienda según tu ubicación.</p>
           <div class="divide-y">
             <div v-for="(item, idx) in order.items" :key="idx" class="flex justify-between gap-4 py-3">
               <div>

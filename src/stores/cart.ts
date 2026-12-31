@@ -16,9 +16,10 @@ export const useCartStore = defineStore('cart', () => {
     items.value.reduce((sum, i) => sum + (i.unitPrice ?? i.product.price) * i.quantity, 0),
   )
 
-  const shipping = computed(() => (subtotal.value > 500 ? 0 : 15))
+  // Shipping is coordinated with the store based on the delivery location.
+  const shipping = computed<number | null>(() => null)
 
-  const total = computed(() => subtotal.value + shipping.value)
+  const total = computed(() => subtotal.value + (shipping.value ?? 0))
 
   // ─── Actions ────────────────────────────────────────────────────────────────
   function add(

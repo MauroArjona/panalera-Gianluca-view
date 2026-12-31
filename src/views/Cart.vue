@@ -17,7 +17,7 @@ const whatsappUrl = computed(() =>
     phone: whatsappPhone,
     items: cart.items,
     shipping: cart.shipping,
-    total: cart.total,
+    subtotal: cart.subtotal,
     productUrl: (item) => `${siteUrl}/product/${item.product.id}`,
   })
 )
@@ -95,21 +95,16 @@ function closeCart() {
             </div>
             <div class="flex justify-between text-gray-600">
               <span>Envío</span>
-              <span :class="cart.shipping === 0 ? 'text-brand font-medium' : ''">
-                {{ cart.shipping === 0 ? 'COORDINAR' : `$${cart.shipping.toFixed(2)}` }}
-              </span>
+              <span class="text-brand font-medium">A coordinar según ubicación</span>
             </div>
-            <div
-              v-if="cart.subtotal < 500"
-              class="text-xs text-brand bg-brand/10 rounded p-2"
-            >
-              <i class="fa fa-truck mr-1" />
-              ¡Agregá ${{ (500 - cart.subtotal).toFixed(2) }} más y el envío es gratis!
+            <div class="text-xs text-gray-600 bg-sky-50 rounded p-2">
+              <i class="fa fa-truck mr-1 text-brand" />
+              El costo del envío se confirma con la tienda según tu ubicación y no está incluido en este subtotal.
             </div>
             <hr />
             <div class="flex justify-between font-bold text-lg text-gray-900">
-              <span>Total</span>
-              <span>${{ cart.total.toFixed(2) }}</span>
+              <span>Subtotal de productos</span>
+              <span>${{ cart.subtotal.toFixed(2) }}</span>
             </div>
           </div>
 

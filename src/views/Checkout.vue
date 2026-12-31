@@ -64,7 +64,7 @@ async function placeOrder() {
         price: i.unitPrice ?? i.product.price,
         size: itemDetails(i),
       })),
-      total: cart.total,
+      total: cart.subtotal,
       estado: 'pendiente',
     })
     cart.clear()
@@ -224,15 +224,14 @@ async function placeOrder() {
             </div>
             <div class="flex justify-between">
               <span>EnvÃ­o</span>
-              <span :class="cart.shipping === 0 ? 'text-brand' : ''">
-                {{ cart.shipping === 0 ? 'GRATIS' : `$${cart.shipping.toFixed(2)}` }}
-              </span>
+              <span class="text-brand">A coordinar según ubicación</span>
             </div>
             <hr />
             <div class="flex justify-between font-bold text-base text-gray-900">
-              <span>Total</span>
-              <span>${{ cart.total.toFixed(2) }}</span>
+              <span>Subtotal de productos</span>
+              <span>${{ cart.subtotal.toFixed(2) }}</span>
             </div>
+            <p class="text-xs text-gray-500">La tienda confirmará el costo del envío según tu ubicación.</p>
           </div>
 
           <button

@@ -3,8 +3,8 @@ import type { CartItem } from '@/types'
 interface WhatsappOrderOptions {
   phone?: string
   items: CartItem[]
-  shipping: number
-  total: number
+  shipping: number | null
+  subtotal: number
   productUrl: (item: CartItem) => string
 }
 
@@ -33,7 +33,7 @@ function isDiaperProduct(item: CartItem) {
 export function buildWhatsappOrderMessage({
   items,
   shipping,
-  total,
+  subtotal,
   productUrl,
 }: WhatsappOrderOptions) {
   const lines = [
@@ -55,8 +55,8 @@ export function buildWhatsappOrderMessage({
       ].filter(Boolean).join('\n')
     }),
     '',
-    shipping > 0 ? `Envío: ${money(shipping)}` : '',
-    `Total: ${money(total)}`,
+    shipping === null ? 'Envío: a coordinar con la tienda según ubicación.' : `Envío: ${money(shipping)}`,
+    `Subtotal de productos: ${money(subtotal)}`,
   ]
 
   return lines.join('\n\n')
