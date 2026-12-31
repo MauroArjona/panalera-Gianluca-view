@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import CartItemComponent from '@/components/CartItem.vue'
@@ -32,9 +32,11 @@ function closeCart() {
   router.push('/shop')
 }
 
-function confirmWhatsappOrderSent() {
+async function confirmWhatsappOrderSent() {
   cart.clear()
   whatsappOrderOpened.value = false
+  await nextTick()
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 </script>
 
