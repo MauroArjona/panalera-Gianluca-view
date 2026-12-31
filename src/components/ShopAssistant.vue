@@ -232,7 +232,7 @@ watch(() => route.name, () => { if (!visible.value) opened.value = false })
       </form>
     </section>
     <button
-      class="assistant-launcher ml-auto flex h-[62px] w-[62px] touch-none items-center justify-center rounded-full bg-sky-700 font-semibold text-white shadow-lg hover:bg-sky-800 md:h-auto md:w-auto md:gap-2 md:px-5 md:py-3"
+      class="assistant-launcher ml-auto flex h-14 w-14 touch-none items-center justify-center rounded-full bg-sky-700 font-semibold text-white shadow-lg hover:bg-sky-800 md:h-auto md:w-auto md:gap-2 md:px-5 md:py-3"
       :style="{ transform: `translate3d(${orbOffset.x}px, ${orbOffset.y}px, 0)` }"
       :aria-label="opened ? 'Cerrar asistente' : 'Abrir asistente de compras'"
       :aria-expanded="opened"
