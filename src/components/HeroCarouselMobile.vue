@@ -7,6 +7,9 @@ import { getProductImage } from '@/utils/productImage'
 const slides = ref<any[]>([])
 const current = ref(0)
 let timer: ReturnType<typeof setInterval> | null = null
+let pointerId: number | null = null
+let startPoint = { x: 0, y: 0 }
+let swiped = false
 
 function productToSlide(product: Product) {
   return {
@@ -30,13 +33,63 @@ async function loadSlides() {
   }
 }
 
-function next() { current.value = (current.value + 1) % slides.value.length }
-function prev() { current.value = (current.value - 1 + slides.value.length) % slides.value.length }
-function goTo(i: number) { current.value = i }
+function restartTimer() {
+  if (timer) clearInterval(timer)
+  timer = slides.value.length > 1 ? setInterval(next, 5000) : null
+}
+
+function next() {
+  if (!slides.value.length) return
+  current.value = (current.value + 1) % slides.value.length
+  restartTimer()
+}
+function prev() {
+  if (!slides.value.length) return
+  current.value = (current.value - 1 + slides.value.length) % slides.value.length
+  restartTimer()
+}
+function goTo(i: number) {
+  current.value = i
+  restartTimer()
+}
+
+function startSwipe(event: PointerEvent) {
+  if (event.pointerType === 'mouse' || !event.isPrimary) return
+  pointerId = event.pointerId
+  startPoint = { x: event.clientX, y: event.clientY }
+  swiped = false
+  if (timer) clearInterval(timer)
+}
+
+function finishSwipe(event: PointerEvent) {
+  if (event.pointerId !== pointerId) return
+  const deltaX = event.clientX - startPoint.x
+  const deltaY = event.clientY - startPoint.y
+  if (slides.value.length > 1 && Math.abs(deltaX) >= 45 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+    swiped = true
+    if (deltaX < 0) current.value = (current.value + 1) % slides.value.length
+    else current.value = (current.value - 1 + slides.value.length) % slides.value.length
+  }
+  pointerId = null
+  restartTimer()
+}
+
+function cancelSwipe(event: PointerEvent) {
+  if (event.pointerId !== pointerId) return
+  pointerId = null
+  restartTimer()
+}
+
+function preventClickAfterSwipe(event: MouseEvent) {
+  if (!swiped) return
+  event.preventDefault()
+  event.stopPropagation()
+  swiped = false
+}
 
 onMounted(async () => {
   await loadSlides()
-  timer = setInterval(next, 5000)
+  restartTimer()
 })
 onUnmounted(() => { if (timer) clearInterval(timer) })
 </script>
@@ -46,7 +99,14 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     Mobile:  apila imagen arriba + texto abajo, altura automática
     Desktop: lado a lado, ocupa casi todo el viewport
   -->
-  <div class="relative overflow-hidden bg-gray-50 min-h-[520px] md:min-h-0 md:h-[calc(100vh-4rem)]">
+  <div
+    class="relative touch-pan-y overflow-hidden bg-gray-50 min-h-[520px] md:min-h-0 md:h-[calc(100vh-4rem)]"
+    aria-label="Carrusel de productos destacados. Deslizá para cambiar de producto."
+    @pointerdown="startSwipe"
+    @pointerup="finishSwipe"
+    @pointercancel="cancelSwipe"
+    @click.capture="preventClickAfterSwipe"
+  >
     <transition-group name="fade" tag="div" class="h-full">
       <div
         v-for="(slide, i) in slides"
