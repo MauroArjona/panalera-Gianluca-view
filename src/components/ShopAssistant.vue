@@ -302,18 +302,24 @@ onUnmounted(() => speechRecognition?.stop())
     <Transition name="assistant-sheet">
       <section v-if="opened" class="assistant-panel mb-3 flex w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xl" aria-label="Asistente de compras">
       <div class="assistant-sheet-handle md:hidden" aria-hidden="true"><span /></div>
-      <header class="flex items-center justify-between bg-sky-700 px-4 py-3 text-white">
+      <header class="assistant-header flex items-center justify-between px-4 py-3 text-white">
         <div class="flex min-w-0 items-center gap-3">
-          <button class="assistant-back rounded-full px-2 py-1 text-xl leading-none hover:bg-sky-600 md:hidden" aria-label="Volver a la tienda" @click="closeAssistant">←</button>
-          <div><p class="font-bold">Asistente de compras</p><p class="text-xs text-sky-100">Pañalera Gianluca</p></div>
+          <button class="assistant-back rounded-full px-2 py-1 text-xl leading-none hover:bg-white/15 md:hidden" aria-label="Volver a la tienda" @click="closeAssistant">←</button>
+          <div class="assistant-avatar" aria-hidden="true"><i class="fa fa-comments" /></div>
+          <div class="min-w-0"><p class="font-bold tracking-tight">Asistente de compras</p><p class="flex items-center gap-1.5 text-xs text-sky-100"><span class="assistant-status-dot" />Pañalera Gianluca</p></div>
         </div>
-        <button class="hidden rounded p-2 hover:bg-sky-600 md:block" aria-label="Cerrar chat" @click="closeAssistant">✕</button>
+        <button class="hidden rounded-full p-2 transition hover:bg-white/15 md:block" aria-label="Cerrar chat" @click="closeAssistant">✕</button>
       </header>
-      <div ref="listEl" class="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3" aria-live="polite">
-        <div v-for="(message, index) in messages" :key="index" :class="message.role === 'user' ? 'ml-8 bg-sky-700 text-white' : 'mr-7 bg-white text-slate-800'" class="whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm shadow-sm">{{ message.text }}</div>
-        <p v-if="busy" class="text-sm text-slate-500">Estoy buscando en la tienda…</p>
-        <p v-if="isListening" class="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800">Te escucho… hablá y después revisá el texto antes de enviarlo.</p>
-        <div v-for="product in products" :key="product.id" class="rounded-xl border bg-white p-3 text-sm">
+      <div ref="listEl" class="assistant-messages flex-1 overflow-y-auto px-3 py-4 sm:px-4" aria-live="polite">
+        <div class="assistant-day-divider"><span>Hoy</span></div>
+        <TransitionGroup name="chat-message" tag="div" class="space-y-3">
+          <div v-for="(message, index) in messages" :key="index" :class="message.role === 'user' ? 'assistant-bubble--user ml-auto' : 'assistant-bubble--bot mr-auto'" class="assistant-bubble whitespace-pre-wrap">{{ message.text }}</div>
+        </TransitionGroup>
+        <div v-if="busy" class="assistant-bubble assistant-bubble--bot assistant-typing mt-3" role="status" aria-label="Buscando respuesta">
+          <span>Buscando en la tienda</span><i /><i /><i />
+        </div>
+        <p v-if="isListening" class="assistant-listening mt-3 rounded-2xl px-4 py-3 text-sm">Te escucho… hablá y después revisá el texto antes de enviarlo.</p>
+        <div v-for="product in products" :key="product.id" class="assistant-product mt-3 rounded-2xl border bg-white p-3 text-sm">
           <div class="flex gap-3">
             <img v-if="product.image" :src="product.image" alt="" class="h-16 w-16 rounded-lg object-cover" />
             <div class="min-w-0 flex-1">
@@ -344,33 +350,33 @@ onUnmounted(() => speechRecognition?.stop())
           <p v-else class="text-xs text-slate-500">El agregado al carrito requiere que lo pidas explícitamente.</p>
         </div>
       </div>
-      <form class="border-t bg-white p-3" @submit.prevent="submit">
-        <div v-if="voiceMode" class="space-y-2">
-          <textarea ref="composerEl" v-model="draft" rows="1" maxlength="4000" class="min-h-10 w-full resize-none rounded-xl border-slate-300 px-3 py-2 text-sm leading-5 focus:border-sky-600 focus:ring-sky-600" placeholder="La transcripción aparece acá…" aria-label="Texto dictado; podés editarlo" @input="resizeComposer" />
+      <form class="assistant-composer" @submit.prevent="submit">
+        <div v-if="voiceMode" class="assistant-voice-card space-y-3">
+          <textarea ref="composerEl" v-model="draft" rows="1" maxlength="4000" class="assistant-textarea min-h-10 w-full resize-none rounded-2xl px-4 py-3 text-sm leading-5" placeholder="La transcripción aparece acá…" aria-label="Texto dictado; podés editarlo" @input="resizeComposer" />
           <div class="flex items-center justify-between gap-3">
             <div class="flex min-w-0 items-center gap-2 text-sm text-slate-600">
-              <span :class="['h-2.5 w-2.5 shrink-0 rounded-full', isListening ? 'animate-pulse bg-red-500' : voicePaused ? 'bg-amber-500' : 'bg-slate-400']" />
+              <span :class="['assistant-record-dot h-2.5 w-2.5 shrink-0 rounded-full', isListening ? 'is-recording' : voicePaused ? 'bg-amber-500' : 'bg-slate-400']" />
               <span>{{ isListening ? 'Dictando…' : voicePaused ? 'En pausa' : 'Dictado detenido' }}</span>
             </div>
             <div class="flex shrink-0 items-center gap-2">
-              <button type="button" class="rounded-full border border-slate-300 p-3 text-slate-700 hover:bg-slate-50" :aria-label="isListening ? 'Pausar dictado' : 'Reanudar dictado'" :aria-pressed="isListening" @click="toggleVoicePause">
+              <button type="button" class="assistant-icon-button rounded-full p-3 text-slate-700" :aria-label="isListening ? 'Pausar dictado' : 'Reanudar dictado'" :aria-pressed="isListening" @click="toggleVoicePause">
                 <i :class="['fa', isListening ? 'fa-pause' : 'fa-play']" aria-hidden="true" />
               </button>
-              <button type="button" class="rounded-full border border-slate-300 p-3 text-red-600 hover:bg-red-50" aria-label="Eliminar dictado" @click="discardVoiceDraft">
+              <button type="button" class="assistant-icon-button assistant-icon-button--delete rounded-full p-3 text-red-600" aria-label="Eliminar dictado" @click="discardVoiceDraft">
                 <i class="fa fa-trash" aria-hidden="true" />
               </button>
-              <button type="button" class="rounded-full bg-sky-700 p-3 text-white hover:bg-sky-800 disabled:opacity-50" aria-label="Enviar texto dictado" :disabled="busy || !draft.trim()" @click="submit">
+              <button type="button" class="assistant-send rounded-full p-3 text-white disabled:opacity-40" aria-label="Enviar texto dictado" :disabled="busy || !draft.trim()" @click="submit">
                 <i class="fa fa-arrow-up" aria-hidden="true" />
               </button>
             </div>
           </div>
         </div>
-        <div v-else class="flex items-end gap-2">
-          <textarea ref="composerEl" v-model="draft" rows="1" maxlength="4000" class="min-h-10 min-w-0 flex-1 resize-none rounded-xl border-slate-300 px-3 py-2 text-sm leading-5 focus:border-sky-600 focus:ring-sky-600" placeholder="Escribí tu consulta…" aria-label="Escribí tu consulta" @input="resizeComposer" @keydown.enter.exact.prevent="submit" />
-          <button type="button" class="rounded-xl border border-slate-300 px-3 py-3 text-slate-600 hover:bg-slate-50" aria-label="Dictar consulta por voz" @click="toggleVoiceInput">
+        <div v-else class="assistant-composer-row flex items-end gap-2">
+          <button type="button" class="assistant-icon-button assistant-mic rounded-full p-3 text-slate-600" aria-label="Dictar consulta por voz" @click="toggleVoiceInput">
             <i class="fa fa-microphone" aria-hidden="true" />
           </button>
-          <button class="rounded-xl bg-sky-700 px-4 py-3 font-semibold text-white disabled:opacity-50" :disabled="busy || !draft.trim()">Enviar</button>
+          <textarea ref="composerEl" v-model="draft" rows="1" maxlength="4000" class="assistant-textarea min-h-11 min-w-0 flex-1 resize-none rounded-3xl px-4 py-3 text-sm leading-5" placeholder="Escribí un mensaje…" aria-label="Escribí tu consulta" @input="resizeComposer" @keydown.enter.exact.prevent="submit" />
+          <button class="assistant-send rounded-full p-3 text-white disabled:opacity-40" :aria-label="draft.trim() ? 'Enviar mensaje' : 'Escribí un mensaje para enviar'" :disabled="busy || !draft.trim()"><i class="fa fa-arrow-up" aria-hidden="true" /></button>
         </div>
       </form>
       </section>
@@ -400,7 +406,191 @@ onUnmounted(() => speechRecognition?.stop())
 
 .assistant-panel {
   height: min(620px, calc(100dvh - env(safe-area-inset-top, 0px) - 104px));
+  box-shadow: 0 24px 70px rgb(15 38 58 / 20%), 0 4px 14px rgb(15 38 58 / 10%);
+  animation: panel-arrive 240ms cubic-bezier(.2,.8,.2,1) both;
 }
+
+.assistant-header {
+  min-height: 76px;
+  background: linear-gradient(125deg, #0879ad, #08659a 65%, #075985);
+  box-shadow: 0 2px 12px rgb(7 89 133 / 16%);
+}
+
+.assistant-avatar {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 15%);
+  font-size: 18px;
+}
+
+.assistant-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9bf3c5;
+  box-shadow: 0 0 0 3px rgb(155 243 197 / 16%);
+}
+
+.assistant-messages {
+  background-color: #f4f7fa;
+  background-image: radial-gradient(rgb(13 116 164 / 4%) .7px, transparent .7px);
+  background-size: 15px 15px;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+
+.assistant-day-divider {
+  display: flex;
+  justify-content: center;
+  margin: 1px 0 14px;
+}
+
+.assistant-day-divider span {
+  border: 1px solid #e4ebf0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 88%);
+  padding: 4px 11px;
+  color: #718096;
+  font-size: 11px;
+  box-shadow: 0 1px 4px rgb(15 38 58 / 5%);
+}
+
+.assistant-bubble {
+  width: fit-content;
+  max-width: min(86%, 310px);
+  border-radius: 19px;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.48;
+  box-shadow: 0 2px 5px rgb(23 43 61 / 7%);
+}
+
+.assistant-bubble--bot {
+  border: 1px solid #e9eef2;
+  border-bottom-left-radius: 7px;
+  background: #fff;
+  color: #253746;
+}
+
+.assistant-bubble--user {
+  border-bottom-right-radius: 7px;
+  background: linear-gradient(135deg, #1688bc, #0874a8);
+  color: white;
+  box-shadow: 0 3px 8px rgb(8 116 168 / 18%);
+}
+
+.chat-message-enter-active {
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(.2,.8,.2,1);
+}
+
+.chat-message-enter-from {
+  opacity: 0;
+  transform: translateY(9px) scale(.98);
+}
+
+.assistant-typing {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #6c7d89;
+  font-size: 12px;
+}
+
+.assistant-typing i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #1380b1;
+  animation: typing-bounce 900ms ease-in-out infinite;
+}
+
+.assistant-typing i:nth-of-type(2) { animation-delay: 120ms; }
+.assistant-typing i:nth-of-type(3) { animation-delay: 240ms; }
+
+.assistant-listening {
+  border: 1px solid #d8ecf7;
+  background: #edf8ff;
+  color: #075985;
+}
+
+.assistant-product {
+  border-color: #e5ebf0;
+  box-shadow: 0 4px 14px rgb(23 43 61 / 7%);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.assistant-product:hover { transform: translateY(-1px); box-shadow: 0 7px 18px rgb(23 43 61 / 10%); }
+
+.assistant-composer {
+  flex: 0 0 auto;
+  border-top: 1px solid #edf0f3;
+  background: rgb(255 255 255 / 96%);
+  padding: 11px 12px max(11px, env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -5px 18px rgb(21 45 64 / 4%);
+}
+
+.assistant-composer-row { min-height: 48px; }
+
+.assistant-textarea {
+  border: 1px solid #e4eaf0;
+  background: #f5f7f9;
+  color: #243746;
+  outline: none;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.assistant-textarea:focus {
+  border-color: #8cc9e2;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(14 133 184 / 10%);
+}
+
+.assistant-textarea::placeholder { color: #8795a1; }
+
+.assistant-icon-button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e7edf1;
+  background: #f7f9fa;
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+.assistant-icon-button:hover { background: #edf4f7; transform: translateY(-1px); }
+.assistant-icon-button--delete:hover { background: #fff1f2; }
+
+.assistant-send {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  background: linear-gradient(145deg, #1594c5, #0874a8);
+  box-shadow: 0 4px 10px rgb(8 116 168 / 22%);
+  transition: transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+}
+
+.assistant-send:not(:disabled):hover { transform: translateY(-1px) scale(1.03); box-shadow: 0 6px 14px rgb(8 116 168 / 28%); }
+
+.assistant-voice-card {
+  border: 1px solid #e7edf1;
+  border-radius: 20px;
+  background: #f8fafb;
+  padding: 10px;
+}
+
+.assistant-record-dot.is-recording { background: #ef4444; animation: record-pulse 1.25s ease-out infinite; }
+
+@keyframes panel-arrive { from { opacity: .85; } to { opacity: 1; } }
+@keyframes typing-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .55; } 30% { transform: translateY(-3px); opacity: 1; } }
+@keyframes record-pulse { 0% { box-shadow: 0 0 0 0 rgb(239 68 68 / 36%); } 100% { box-shadow: 0 0 0 7px rgb(239 68 68 / 0%); } }
 
 .assistant-sheet-handle {
   display: none;
@@ -489,6 +679,7 @@ onUnmounted(() => speechRecognition?.stop())
     border: 0;
     border-radius: 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: none;
   }
 
   .assistant-sheet-handle {
@@ -497,7 +688,7 @@ onUnmounted(() => speechRecognition?.stop())
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    background: #075985;
+    background: linear-gradient(125deg, #0879ad, #075985);
   }
 
   .assistant-sheet-handle span {
@@ -514,6 +705,7 @@ onUnmounted(() => speechRecognition?.stop())
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .assistant-orb__glow, .assistant-orb__dot { animation: none; }
+  .assistant-orb__glow, .assistant-orb__dot, .assistant-typing i, .assistant-record-dot.is-recording { animation: none; }
+  .assistant-panel, .assistant-product, .assistant-icon-button, .assistant-send, .chat-message-enter-active { transition: none; animation: none; }
 }
 </style>
