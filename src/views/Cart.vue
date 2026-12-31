@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import CartItemComponent from '@/components/CartItem.vue'
@@ -11,6 +11,7 @@ const router = useRouter()
 const whatsappPhone = import.meta.env.VITE_WHATSAPP_PHONE?.trim() ?? ''
 const siteUrl = (import.meta.env.VITE_SITE_URL ?? window.location.origin).replace(/\/$/, '')
 const hasWhatsappPhone = computed(() => whatsappPhone.length > 0)
+const whatsappOrderOpened = ref(false)
 
 const whatsappUrl = computed(() =>
   getWhatsappOrderUrl({
@@ -29,6 +30,11 @@ function closeCart() {
     return
   }
   router.push('/shop')
+}
+
+function confirmWhatsappOrderSent() {
+  cart.clear()
+  whatsappOrderOpened.value = false
 }
 </script>
 
@@ -114,6 +120,7 @@ function closeCart() {
             target="_blank"
             rel="noopener noreferrer"
             class="btn-primary w-full mt-6 py-3 text-base text-center block"
+            @click="whatsappOrderOpened = true"
           >
             Enviar pedido por WhatsApp <i class="fab fa-whatsapp ml-2" />
           </a>
@@ -125,6 +132,18 @@ function closeCart() {
           >
             Falta configurar WhatsApp <i class="fab fa-whatsapp ml-2" />
           </button>
+
+          <div v-if="whatsappOrderOpened" class="mt-3 rounded-lg border border-sky-100 bg-sky-50 p-3">
+            <p class="text-sm text-gray-700">Cuando vuelvas de WhatsApp, confirmá si enviaste el pedido para vaciar el carrito.</p>
+            <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+              <button type="button" class="btn-primary flex-1 px-3 py-2 text-sm" @click="confirmWhatsappOrderSent">
+                Ya lo envié, vaciar carrito
+              </button>
+              <button type="button" class="btn-ghost px-3 py-2 text-sm" @click="whatsappOrderOpened = false">
+                Todavía no
+              </button>
+            </div>
+          </div>
 
           <!-- Medios de pago -->
           <div class="flex justify-center gap-3 mt-4 text-gray-300">
