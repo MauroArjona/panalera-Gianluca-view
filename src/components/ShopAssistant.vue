@@ -35,6 +35,7 @@ let skipNextClick = false
 const busy = ref(false)
 const isListening = ref(false)
 const draft = ref('')
+const composerEl = ref<HTMLTextAreaElement | null>(null)
 const sessionId = ref<string | null>(null)
 const messages = ref<Message[]>([
   { role: 'assistant', text: '¡Hola! Soy el asistente de Panalera Gianluca. ¿Qué producto estás buscando?' },
@@ -58,6 +59,18 @@ function money(value: number) {
 function scrollToBottom() {
   void nextTick(() => listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: 'smooth' }))
 }
+
+function resizeComposer() {
+  const field = composerEl.value
+  if (!field) return
+  const maxHeight = 132
+  field.style.height = 'auto'
+  field.style.height = `${Math.min(field.scrollHeight, maxHeight)}px`
+  field.style.overflowY = field.scrollHeight > maxHeight ? 'auto' : 'hidden'
+  if (field.scrollHeight > maxHeight) field.scrollTop = field.scrollHeight
+}
+
+watch(draft, () => { void nextTick(resizeComposer) })
 
 function toggleVoiceInput() {
   if (isListening.value) {
@@ -298,11 +311,11 @@ onUnmounted(() => speechRecognition?.stop())
         </div>
       </div>
       <form class="flex gap-2 border-t bg-white p-3" @submit.prevent="submit">
-        <input v-model="draft" maxlength="4000" class="min-w-0 flex-1 rounded-xl border-slate-300 text-sm focus:border-sky-600 focus:ring-sky-600" placeholder="Escribí tu consulta…" aria-label="Escribí tu consulta" />
-        <button type="button" class="rounded-xl border border-slate-300 px-3 text-slate-600 hover:bg-slate-50" :class="isListening ? 'text-red-600' : ''" :aria-label="isListening ? 'Detener dictado' : 'Dictar consulta por voz'" :aria-pressed="isListening" @click="toggleVoiceInput">
+        <textarea ref="composerEl" v-model="draft" rows="1" maxlength="4000" class="min-h-10 min-w-0 flex-1 resize-none rounded-xl border-slate-300 px-3 py-2 text-sm leading-5 focus:border-sky-600 focus:ring-sky-600" placeholder="Escribí tu consulta…" aria-label="Escribí tu consulta" @input="resizeComposer" @keydown.enter.exact.prevent="submit" />
+        <button type="button" class="self-end rounded-xl border border-slate-300 px-3 py-3 text-slate-600 hover:bg-slate-50" :class="isListening ? 'text-red-600' : ''" :aria-label="isListening ? 'Detener dictado' : 'Dictar consulta por voz'" :aria-pressed="isListening" @click="toggleVoiceInput">
           <i :class="['fa', isListening ? 'fa-stop' : 'fa-microphone']" aria-hidden="true" />
         </button>
-        <button class="rounded-xl bg-sky-700 px-4 font-semibold text-white disabled:opacity-50" :disabled="busy || !draft.trim()">Enviar</button>
+        <button class="self-end rounded-xl bg-sky-700 px-4 py-3 font-semibold text-white disabled:opacity-50" :disabled="busy || !draft.trim()">Enviar</button>
       </form>
       </section>
     </Transition>
