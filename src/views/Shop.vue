@@ -224,15 +224,21 @@ function syncUrlAndFetch() {
 
 function searchAsYouType() {
   if (searchTimer) clearTimeout(searchTimer)
+  selectedSection.value = undefined
+  filters.value.section = undefined
+  filters.value.category = undefined
+  filters.value.categoriaId = undefined
+  filters.value.subcategoriaId = undefined
+  filters.value.page = 1
   searchTimer = setTimeout(() => {
     const search = filters.value.search?.trim()
     filters.value.search = search || undefined
-    filters.value.page = 1
     syncUrlAndFetch()
   }, 300)
 }
 
 function applyCategoria(categoria: Categoria) {
+  if (searchTimer) clearTimeout(searchTimer)
   filters.value.section = undefined
   selectedSection.value = categoriaSection(categoria.nombre)
   filters.value.category = undefined
@@ -244,6 +250,7 @@ function applyCategoria(categoria: Categoria) {
 }
 
 function applySubcategoria(subcategoria: Subcategoria) {
+  if (searchTimer) clearTimeout(searchTimer)
   const isActive = filters.value.subcategoriaId === subcategoria.id
   filters.value.section = undefined
   selectedSection.value = categoriaSection(
@@ -258,6 +265,7 @@ function applySubcategoria(subcategoria: Subcategoria) {
 }
 
 function applySection(section: FilterSectionKey) {
+  if (searchTimer) clearTimeout(searchTimer)
   selectedSection.value = section
   filters.value.section = section
   filters.value.category = undefined
@@ -286,6 +294,7 @@ function removeFilter(key: 'section' | 'categoria' | 'subcategoria' | 'search') 
 }
 
 function clearFilters() {
+  if (searchTimer) clearTimeout(searchTimer)
   selectedSection.value = undefined
   filters.value = { sortBy: 'newest', page: 1, perPage: 9 }
   router.replace({ query: {} })
