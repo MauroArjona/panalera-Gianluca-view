@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { productApi } from '@/api/client'
@@ -7,6 +7,20 @@ import type { Product, ProductSize } from '@/api/client'
 
 interface Message { role: 'assistant' | 'user'; text: string }
 interface ChatResponse { answer: string; session_id: string; site_id: string; products?: Product[]; add_to_cart?: boolean; requested_quantity?: number }
+interface SpeechAlternative { transcript: string }
+interface SpeechResult extends ArrayLike<SpeechAlternative> { isFinal: boolean }
+interface SpeechEventLike { resultIndex: number; results: ArrayLike<SpeechResult> }
+interface SpeechRecognitionLike {
+  lang: string
+  interimResults: boolean
+  continuous: boolean
+  onresult: ((event: SpeechEventLike) => void) | null
+  onerror: (() => void) | null
+  onend: (() => void) | null
+  start(): void
+  stop(): void
+}
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike
 
 const route = useRoute()
 const router = useRouter()
@@ -19,6 +33,7 @@ let dragStart = { x: 0, y: 0, offsetX: 0, offsetY: 0 }
 let dragMoved = false
 let skipNextClick = false
 const busy = ref(false)
+const isListening = ref(false)
 const draft = ref('')
 const sessionId = ref<string | null>(null)
 const messages = ref<Message[]>([
@@ -34,6 +49,7 @@ const variants = computed(() => selectedProduct.value?.talles.filter((item) => i
 const unitPrice = computed(() => selectedVariant.value?.price ?? selectedProduct.value?.price ?? 0)
 const stock = computed(() => selectedVariant.value?.stock ?? selectedProduct.value?.stock ?? 0)
 const lineTotal = computed(() => unitPrice.value * quantity.value)
+let speechRecognition: SpeechRecognitionLike | null = null
 
 function money(value: number) {
   return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 }).format(value)
@@ -41,6 +57,49 @@ function money(value: number) {
 
 function scrollToBottom() {
   void nextTick(() => listEl.value?.scrollTo({ top: listEl.value.scrollHeight, behavior: 'smooth' }))
+}
+
+function toggleVoiceInput() {
+  if (isListening.value) {
+    speechRecognition?.stop()
+    return
+  }
+  const speechWindow = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor
+    webkitSpeechRecognition?: SpeechRecognitionConstructor
+  }
+  const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
+  if (!Recognition) {
+    messages.value.push({ role: 'assistant', text: 'Este navegador no tiene dictado por voz disponible. Podés escribir tu consulta.' })
+    scrollToBottom()
+    return
+  }
+
+  speechRecognition = new Recognition()
+  speechRecognition.lang = 'es-AR'
+  speechRecognition.continuous = false
+  speechRecognition.interimResults = false
+  speechRecognition.onresult = (event) => {
+    const transcript = Array.from({ length: event.results.length - event.resultIndex }, (_, index) => {
+      const result = event.results[index + event.resultIndex]
+      return result.isFinal ? result[0]?.transcript ?? '' : ''
+    }).filter(Boolean).join(' ').trim()
+    if (transcript) draft.value = [draft.value.trim(), transcript].filter(Boolean).join(' ')
+  }
+  speechRecognition.onerror = () => {
+    isListening.value = false
+    messages.value.push({ role: 'assistant', text: 'No pude usar el micrófono. Revisá el permiso y probá de nuevo.' })
+    scrollToBottom()
+  }
+  speechRecognition.onend = () => { isListening.value = false }
+  try {
+    speechRecognition.start()
+    isListening.value = true
+  } catch {
+    isListening.value = false
+    messages.value.push({ role: 'assistant', text: 'No pude iniciar el dictado. Probá de nuevo.' })
+    scrollToBottom()
+  }
 }
 
 function startOrbDrag(event: PointerEvent) {
@@ -82,6 +141,11 @@ function toggleAssistant() {
     return
   }
   opened.value = !opened.value
+}
+
+function closeAssistant() {
+  speechRecognition?.stop()
+  opened.value = false
 }
 
 async function submit() {
@@ -182,19 +246,26 @@ async function confirmAdd() {
   }
 }
 
-watch(() => route.name, () => { if (!visible.value) opened.value = false })
+watch(() => route.name, () => { if (!visible.value) closeAssistant() })
+onUnmounted(() => speechRecognition?.stop())
 </script>
 
 <template>
   <div v-if="visible" class="assistant-root fixed right-4 z-[80] font-sans sm:right-6">
-    <section v-if="opened" class="assistant-panel mb-3 flex w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xl" aria-label="Asistente de compras">
+    <Transition name="assistant-sheet">
+      <section v-if="opened" class="assistant-panel mb-3 flex w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xl" aria-label="Asistente de compras">
+      <div class="assistant-sheet-handle md:hidden" aria-hidden="true"><span /></div>
       <header class="flex items-center justify-between bg-sky-700 px-4 py-3 text-white">
-        <div><p class="font-bold">Asistente de compras</p><p class="text-xs text-sky-100">Pañalera Gianluca</p></div>
-        <button class="rounded p-2 hover:bg-sky-600" aria-label="Cerrar chat" @click="opened = false">✕</button>
+        <div class="flex min-w-0 items-center gap-3">
+          <button class="assistant-back rounded-full px-2 py-1 text-xl leading-none hover:bg-sky-600 md:hidden" aria-label="Volver a la tienda" @click="closeAssistant">←</button>
+          <div><p class="font-bold">Asistente de compras</p><p class="text-xs text-sky-100">Pañalera Gianluca</p></div>
+        </div>
+        <button class="hidden rounded p-2 hover:bg-sky-600 md:block" aria-label="Cerrar chat" @click="closeAssistant">✕</button>
       </header>
       <div ref="listEl" class="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-3" aria-live="polite">
         <div v-for="(message, index) in messages" :key="index" :class="message.role === 'user' ? 'ml-8 bg-sky-700 text-white' : 'mr-7 bg-white text-slate-800'" class="whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm shadow-sm">{{ message.text }}</div>
         <p v-if="busy" class="text-sm text-slate-500">Estoy buscando en la tienda…</p>
+        <p v-if="isListening" class="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800">Te escucho… hablá y después revisá el texto antes de enviarlo.</p>
         <div v-for="product in products" :key="product.id" class="rounded-xl border bg-white p-3 text-sm">
           <div class="flex gap-3">
             <img v-if="product.image" :src="product.image" alt="" class="h-16 w-16 rounded-lg object-cover" />
@@ -228,10 +299,15 @@ watch(() => route.name, () => { if (!visible.value) opened.value = false })
       </div>
       <form class="flex gap-2 border-t bg-white p-3" @submit.prevent="submit">
         <input v-model="draft" maxlength="4000" class="min-w-0 flex-1 rounded-xl border-slate-300 text-sm focus:border-sky-600 focus:ring-sky-600" placeholder="Escribí tu consulta…" aria-label="Escribí tu consulta" />
+        <button type="button" class="rounded-xl border border-slate-300 px-3 text-slate-600 hover:bg-slate-50" :class="isListening ? 'text-red-600' : ''" :aria-label="isListening ? 'Detener dictado' : 'Dictar consulta por voz'" :aria-pressed="isListening" @click="toggleVoiceInput">
+          <i :class="['fa', isListening ? 'fa-stop' : 'fa-microphone']" aria-hidden="true" />
+        </button>
         <button class="rounded-xl bg-sky-700 px-4 font-semibold text-white disabled:opacity-50" :disabled="busy || !draft.trim()">Enviar</button>
       </form>
-    </section>
+      </section>
+    </Transition>
     <button
+      v-if="!opened"
       class="assistant-launcher ml-auto flex h-14 w-14 touch-none items-center justify-center rounded-full bg-sky-700 font-semibold text-white shadow-lg hover:bg-sky-800 md:h-auto md:w-auto md:gap-2 md:px-5 md:py-3"
       :style="{ transform: `translate3d(${orbOffset.x}px, ${orbOffset.y}px, 0)` }"
       :aria-label="opened ? 'Cerrar asistente' : 'Abrir asistente de compras'"
@@ -255,6 +331,21 @@ watch(() => route.name, () => { if (!visible.value) opened.value = false })
 
 .assistant-panel {
   height: min(620px, calc(100dvh - env(safe-area-inset-top, 0px) - 104px));
+}
+
+.assistant-sheet-handle {
+  display: none;
+}
+
+.assistant-sheet-enter-active,
+.assistant-sheet-leave-active {
+  transition: transform 260ms cubic-bezier(.2,.8,.2,1), opacity 180ms ease;
+}
+
+.assistant-sheet-enter-from,
+.assistant-sheet-leave-to {
+  opacity: 0;
+  transform: translateY(18px);
 }
 
 @supports not (height: 100dvh) {
@@ -315,6 +406,42 @@ watch(() => route.name, () => { if (!visible.value) opened.value = false })
   .assistant-orb { width: 22px; height: 22px; overflow: visible; background: transparent; }
   .assistant-orb__glow, .assistant-orb__dot { display: none; }
   .assistant-orb__symbol { font-size: inherit; }
+}
+
+@media (max-width: 767px) {
+  .assistant-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .assistant-sheet-handle {
+    display: flex;
+    height: max(18px, env(safe-area-inset-top, 0px));
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    background: #075985;
+  }
+
+  .assistant-sheet-handle span {
+    width: 36px;
+    height: 4px;
+    border-radius: 9999px;
+    background: #ffffffa8;
+  }
+
+  .assistant-sheet-enter-from,
+  .assistant-sheet-leave-to {
+    transform: translateY(100%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
