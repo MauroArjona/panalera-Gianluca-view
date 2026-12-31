@@ -186,8 +186,8 @@ watch(() => route.name, () => { if (!visible.value) opened.value = false })
 </script>
 
 <template>
-  <div v-if="visible" class="fixed bottom-5 right-4 z-[80] font-sans sm:right-6">
-    <section v-if="opened" class="mb-3 flex h-[min(620px,calc(100vh-110px))] w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xl" aria-label="Asistente de compras">
+  <div v-if="visible" class="assistant-root fixed right-4 z-[80] font-sans sm:right-6">
+    <section v-if="opened" class="assistant-panel mb-3 flex w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xl" aria-label="Asistente de compras">
       <header class="flex items-center justify-between bg-sky-700 px-4 py-3 text-white">
         <div><p class="font-bold">Asistente de compras</p><p class="text-xs text-sky-100">Pañalera Gianluca</p></div>
         <button class="rounded p-2 hover:bg-sky-600" aria-label="Cerrar chat" @click="opened = false">✕</button>
@@ -249,6 +249,20 @@ watch(() => route.name, () => { if (!visible.value) opened.value = false })
 </template>
 
 <style scoped>
+.assistant-root {
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+.assistant-panel {
+  height: min(620px, calc(100dvh - env(safe-area-inset-top, 0px) - 104px));
+}
+
+@supports not (height: 100dvh) {
+  .assistant-panel {
+    height: min(620px, calc(100vh - 104px));
+  }
+}
+
 .assistant-launcher {
   transition: box-shadow 180ms ease, background-color 180ms ease;
 }
